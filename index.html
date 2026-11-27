@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="description" content="Mini app đọc sách PDF offline trên Windows và iPhone" />
+
+  <!-- iOS PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Sách PDF" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <title>Sách PDF — Trình đọc sách cá nhân</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body data-theme="light">
+  <!-- LIBRARY VIEW -->
+  <div id="library-view" class="view">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="logo-badge" aria-hidden="true">📖</span>
+        <div>
+          <h1>Tủ sách PDF</h1>
+          <p class="subtitle">Đọc offline trên Windows &amp; iPhone</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="install-btn" class="btn btn-secondary hidden" type="button">Cài đặt App</button>
+        <label for="pdf-input" class="btn btn-primary">
+          <span>+ Thêm sách PDF</span>
+        </label>
+        <input id="pdf-input" type="file" accept="application/pdf,.pdf" multiple hidden />
+      </div>
+    </header>
+
+    <main class="library-main">
+      <div id="drop-zone" class="drop-zone">
+        <div class="drop-zone-inner">
+          <div class="drop-icon">📄</div>
+          <p class="drop-title">Kéo thả file PDF vào đây hoặc bấm <strong>+ Thêm sách PDF</strong></p>
+          <p class="drop-hint">Sách được lưu trực tiếp trong thiết bị của bạn (IndexedDB), không tải lên máy chủ.</p>
+        </div>
+      </div>
+
+      <section aria-label="Danh sách sách">
+        <div id="empty-state" class="empty-state hidden">
+          <p>Chưa có cuốn sách nào trong tủ. Hãy thêm một file PDF để bắt đầu đọc!</p>
+        </div>
+        <div id="book-grid" class="book-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- READER VIEW -->
+  <div id="reader-view" class="view hidden">
+    <header class="reader-topbar">
+      <div class="reader-nav-left">
+        <button id="back-btn" class="icon-btn" type="button" title="Quay lại tủ sách" aria-label="Quay lại tủ sách">
+          ← Tủ sách
+        </button>
+        <h2 id="reader-title" class="reader-title">Tên sách</h2>
+      </div>
+      <div class="reader-nav-right">
+        <button id="tts-btn" class="icon-btn" type="button" title="Đọc thành tiếng trang này" aria-label="Đọc thành tiếng">
+          🔊
+        </button>
+        <button id="bookmark-btn" class="icon-btn" type="button" title="Đánh dấu trang này" aria-label="Đánh dấu trang">
+          ☆
+        </button>
+        <button id="bookmarks-panel-btn" class="icon-btn" type="button" title="Danh sách dấu trang" aria-label="Danh sách dấu trang">
+          📑
+        </button>
+        <button id="theme-btn" class="icon-btn" type="button" title="Đổi nền đọc (Sáng / Ngà / Tối)" aria-label="Đổi nền đọc">
+          ☀️
+        </button>
+      </div>
+    </header>
+
+    <main id="canvas-wrap" class="canvas-wrap">
+      <div id="reader-loader" class="loader hidden">Đang tải trang...</div>
+      <div class="canvas-stage">
+        <canvas id="pdf-canvas"></canvas>
+      </div>
+    </main>
+
+    <aside id="bookmarks-drawer" class="bookmarks-drawer hidden" aria-label="Dấu trang đã lưu">
+      <div class="drawer-header">
+        <h3>Trang đã đánh dấu</h3>
+        <button id="close-drawer-btn" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <ul id="bookmarks-list" class="bookmarks-list"></ul>
+    </aside>
+
+    <footer class="reader-bottombar">
+      <div class="controls-row">
+        <button id="prev-btn" class="icon-btn" type="button" title="Trang trước (Mũi tên trái)">◀</button>
+        <input id="page-slider" class="page-slider" type="range" min="1" max="1" value="1" aria-label="Thanh trượt chọn trang" />
+        <button id="next-btn" class="icon-btn" type="button" title="Trang sau (Mũi tên phải)">▶</button>
+      </div>
+      <div class="meta-row">
+        <button id="page-info" class="page-info-btn" type="button" title="Bấm để nhập số trang">Trang 1 / 1</button>
+        <div class="zoom-controls">
+          <button id="zoom-out" class="icon-btn small" type="button" title="Thu nhỏ">−</button>
+          <button id="zoom-fit" class="icon-btn small" type="button" title="Vừa chiều rộng">Vừa màn hình</button>
+          <button id="zoom-in" class="icon-btn small" type="button" title="Phóng to">+</button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

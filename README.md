@@ -1,14 +1,17 @@
-# Sách PDF — Mini App Đọc Sách (Windows & iPhone)
+# Tủ Sách Nhà Thanh — Mini App Đọc Sách PDF (Windows & iPhone)
 
 Đây là một **PWA (Progressive Web App)** giúp bạn tải về/cài đặt trực tiếp lên **máy tính Windows** và **điện thoại iPhone** như một ứng dụng độc lập, gửi file `.pdf` vào để lưu trữ và đọc **offline** (không cần mạng sau khi đã cài).
 
 ## Tính năng
 - **Thêm & lưu sách PDF offline** ngay trên máy bằng IndexedDB (không tải file lên server).
-- **Tự động tạo ảnh bìa** từ trang 1 và lưu tiến độ đọc (đang đọc đến trang nào).
-- **3 chế độ nền đọc**: Sáng ☀️ / Giấy ngà 📜 / Tối 🌙.
-- **Đánh dấu trang (Bookmark)** và nhảy nhanh tới trang đã lưu.
-- **Đọc thành tiếng (🔊)** nội dung trang PDF (với PDF có lớp chữ selectable text).
-- **Điều khiển tiện lợi**: Vuốt trái/phải trên iPhone, phím mũi tên `←` `→` và `+` `-` trên Windows.
+- **Đọc thành tiếng theo từng câu**, câu đang đọc được tô hồng, tự sang trang.
+- **Nút Đọc / Tạm dừng / Tiếp tục**, nút **Ngừng**, nút **câu trước / câu sau**.
+- **Chọn giọng nữ / nam** (dùng Microsoft Edge để có giọng Hoài My & Nam Minh tự nhiên; máy không có giọng nam thì app giả lập bằng cách hạ tông).
+- **Chỉnh tốc độ đọc** 0.5× – 2.5× (nút − / +, bấm vào số để về 1.0×).
+- **Bấm vào chữ trên trang PDF** để đọc từ câu đó.
+- **Nhớ đúng câu đang đọc**: mở lại app có banner "Đọc tiếp" để nghe tiếp từ chỗ dừng.
+- **3 nền đọc**: Sáng / Giấy / Đêm; **đánh dấu trang**; ảnh bìa tự tạo.
+- **Phím tắt**: `Space` đọc/tạm dừng, `←` `→` lật trang, `+` `-` phóng to; vuốt trái/phải trên iPhone.
 
 ---
 

@@ -761,59 +761,114 @@
     speakFrom(idx);
   }
 
-  async function speakFrom(idx) {
-    if (ttsState !== "playing" || !pageData) return;
+  // Gom nhiều câu thành một đoạn (~400 ký tự) để giọng đọc không ngắt hơi giữa các câu
+  function chunkLimit(voice) {
+    // giọng Google trên Chrome hay tự tắt nếu đoạn quá dài
+    return voice && /google/i.test(voice.name) ? 180 : 420;
+  }
+  function buildChunk(idx, limit) {
+    if (!pageData) return null;
     const ss = pageData.sentences;
     const si = sentenceOfItem(idx);
-
-    if (si < 0) {
-      // hết trang (hoặc trang không có chữ) → sang trang sau
-      if (currentPage < totalPages) {
-        if (!ss.length) emptyPagesSkipped++;
-        if (emptyPagesSkipped > 30) {
-          showToast("Nhiều trang liền là ảnh scan, không có chữ để đọc");
-          ttsHardStop();
-          return;
-        }
-        const myGen = ttsGen;
-        await renderPage(currentPage + 1);
-        if (myGen !== ttsGen || ttsState !== "playing") return;
-        speakFrom(0);
-      } else {
-        ttsHardStop();
-        savePos({ item: null });
-        showToast("Đã đọc hết sách rồi nè!");
+    if (si < 0) return null;
+    let text = "";
+    const parts = [];
+    let s = si;
+    for (; s < ss.length; s++) {
+      const st = s === si ? Math.max(idx, ss[s].start) : ss[s].start;
+      const t = textOf(st, ss[s].end);
+      if (t) {
+        if (text) text += " ";
+        parts.push({ start: st, end: ss[s].end, offset: text.length });
+        text += t;
       }
+      if (text.length >= limit) {
+        s++;
+        break;
+      }
+    }
+    return { text, parts, lastEnd: ss[s - 1].end, next: null };
+  }
+
+  function setActive(part) {
+    curItem = part.start;
+    hl = { page: currentPage, start: part.start, end: part.end };
+    applyHighlight(part.start, part.end, true);
+    savePos({ item: part.start });
+  }
+
+  async function goNextPageAndRead() {
+    if (currentPage < totalPages) {
+      if (pageData && !pageData.sentences.length) emptyPagesSkipped++;
+      if (emptyPagesSkipped > 30) {
+        showToast("Nhiều trang liền là ảnh scan, không có chữ để đọc");
+        ttsHardStop();
+        return;
+      }
+      const myGen = ttsGen;
+      await renderPage(currentPage + 1);
+      if (myGen !== ttsGen || ttsState !== "playing") return;
+      speakFrom(0, false);
+    } else {
+      ttsHardStop();
+      savePos({ item: null });
+      showToast("Đã đọc hết sách rồi nè!");
+    }
+  }
+
+  function speakFrom(idx, fresh = true) {
+    if (ttsState !== "playing" || !pageData) return;
+    const { voice } = pickVoice();
+    const chunk = buildChunk(idx, chunkLimit(voice));
+    if (!chunk) {
+      goNextPageAndRead();
       return;
     }
-    if (ss.length) emptyPagesSkipped = 0;
-
-    const sent = ss[si];
-    const start = Math.max(idx, sent.start);
-    const end = sent.end;
-    const text = textOf(start, end);
-    if (!text) {
-      speakFrom(end + 1);
+    if (!chunk.text) {
+      speakFrom(chunk.lastEnd + 1, fresh);
       return;
     }
-
-    curItem = start;
-    hl = { page: currentPage, start, end };
-    applyHighlight(start, end, true);
+    emptyPagesSkipped = 0;
     textLayer.querySelectorAll(".resume").forEach((el) => el.classList.remove("resume"));
-    savePos({ item: start });
+    setActive(chunk.parts[0]);
+    const myGen = ++ttsGen;
+    if (fresh) synth.cancel();
+    speakChunk(chunk, myGen, fresh ? 60 : 0);
+  }
 
+  function speakChunk(chunk, myGen, delay) {
     const { voice, pitch } = pickVoice();
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(chunk.text);
     u.lang = voice ? voice.lang : "vi-VN";
     if (voice) u.voice = voice;
     u.rate = ttsSettings.rate;
     u.pitch = pitch;
 
-    const myGen = ++ttsGen;
+    const alive = () => myGen === ttsGen && ttsState === "playing";
+    u.onstart = () => {
+      if (!alive()) return;
+      setActive(chunk.parts[0]);
+      // xếp sẵn đoạn kế tiếp (cùng trang) để không bị khựng giữa các đoạn
+      if (!chunk.next) {
+        const nxt = buildChunk(chunk.lastEnd + 1, chunkLimit(voice));
+        if (nxt && nxt.text) {
+          chunk.next = nxt;
+          speakChunk(nxt, myGen, 0);
+        }
+      }
+    };
+    u.onboundary = (e) => {
+      if (!alive() || typeof e.charIndex !== "number") return;
+      let p = chunk.parts[0];
+      for (const part of chunk.parts) if (part.offset <= e.charIndex) p = part;
+      if (p.start !== curItem) setActive(p);
+    };
     u.onend = () => {
-      if (myGen !== ttsGen || ttsState !== "playing") return;
-      speakFrom(end + 1);
+      if (!alive() || chunk.next) return;
+      // hết phần chữ của trang → sang trang sau
+      const after = buildChunk(chunk.lastEnd + 1, chunkLimit(voice));
+      if (after && after.text) speakFrom(after.parts[0].start, false);
+      else goNextPageAndRead();
     };
     u.onerror = (e) => {
       if (myGen !== ttsGen) return;
@@ -822,10 +877,13 @@
       setTtsState("paused");
       showToast("Giọng đọc bị lỗi, chị bấm Tiếp tục thử lại nha");
     };
-    synth.cancel();
-    setTimeout(() => {
-      if (myGen === ttsGen && ttsState === "playing") synth.speak(u);
-    }, 60);
+    if (delay) {
+      setTimeout(() => {
+        if (alive()) synth.speak(u);
+      }, delay);
+    } else {
+      synth.speak(u);
+    }
   }
 
   function ttsPause() {

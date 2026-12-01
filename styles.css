@@ -253,7 +253,15 @@ button { font-family: inherit; color: inherit; }
 .voice-select {
   width: 100%; padding: 10px 12px; border-radius: 14px; border: 2px solid var(--line);
   background: var(--surface-2); color: var(--ink); font-family: inherit; font-weight: 700; font-size: 14px;
+  margin-bottom: 8px;
 }
+.voice-check {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted);
+  margin: 4px 0 8px; cursor: pointer;
+}
+.voice-check input { accent-color: var(--pink); width: 16px; height: 16px; }
+.voice-slider-row { margin-bottom: 8px; }
+.voice-range { width: 100%; accent-color: var(--pink); }
 .voice-note { font-size: 13px; color: var(--muted); background: var(--surface-2); border-radius: 14px; padding: 8px 10px; line-height: 1.4; }
 
 .reader-bottombar {

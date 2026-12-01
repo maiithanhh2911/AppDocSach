@@ -97,9 +97,20 @@
 
   const voiceDrawer = $("voice-drawer");
   const closeVoiceBtn = $("close-voice-btn");
+  const voiceEngine = $("voice-engine");
+  const browserVoicePanel = $("browser-voice-panel");
+  const openaiVoicePanel = $("openai-voice-panel");
+  const elevenVoicePanel = $("eleven-voice-panel");
   const gFemale = $("g-female");
   const gMale = $("g-male");
   const voiceSelect = $("voice-select");
+  const voiceShowAll = $("voice-show-all");
+  const voicePitch = $("voice-pitch");
+  const voicePitchVal = $("voice-pitch-val");
+  const openaiVoice = $("openai-voice");
+  const openaiKey = $("openai-key");
+  const elevenVoice = $("eleven-voice");
+  const elevenKey = $("eleven-key");
   const voiceNote = $("voice-note");
   const voiceTest = $("voice-test");
 
@@ -617,13 +628,47 @@
   //  ĐỌC THÀNH TIẾNG
   // =====================================================
   const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
-  const ttsSettings = Object.assign({ gender: "female", voiceURI: "", rate: 1.0 }, lsGet(LS_TTS, {}));
+  const ttsSettings = Object.assign(
+    {
+      engine: "browser",
+      gender: "female",
+      voiceURI: "",
+      rate: 1.0,
+      pitch: 1.0,
+      showAllVoices: false,
+      openaiVoice: "nova",
+      openaiKey: "",
+      elevenVoiceId: "",
+      elevenKey: "",
+    },
+    lsGet(LS_TTS, {})
+  );
   let ttsState = "idle"; // idle | playing | paused
   let ttsGen = 0;
   let curItem = 0; // mảnh chữ bắt đầu câu đang đọc
   let hl = null; // {page,start,end}
   let viVoices = [];
+  let allVoices = [];
   let emptyPagesSkipped = 0;
+  let currentAudio = null;
+  let currentAudioUrl = null;
+  let ttsAbort = null;
+
+  function stopExternalAudio() {
+    if (ttsAbort) {
+      ttsAbort.abort();
+      ttsAbort = null;
+    }
+    if (currentAudio) {
+      currentAudio.pause();
+      currentAudio.src = "";
+      currentAudio = null;
+    }
+    if (currentAudioUrl) {
+      URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = null;
+    }
+  }
 
   const MALE_RE = /(nam\s?minh|\ban\b|minh|male|\bnam\b|đức|duc|tuấn|tuan|quang)/i;
   function voiceGender(v) {
@@ -646,57 +691,98 @@
 
   function refreshVoices() {
     if (!synth) return;
-    const all = synth.getVoices();
+    const all = synth.getVoices() || [];
     viVoices = all.filter((v) => /^vi/i.test(v.lang) || /vietnam|tiếng việt/i.test(v.name));
+    allVoices = [...all].sort((a, b) => {
+      const aVi = /^vi/i.test(a.lang) ? 0 : 1;
+      const bVi = /^vi/i.test(b.lang) ? 0 : 1;
+      if (aVi !== bVi) return aVi - bVi;
+      return (a.lang || "").localeCompare(b.lang || "") || (a.name || "").localeCompare(b.name || "");
+    });
     renderVoicePanel();
   }
 
   function pickVoice() {
+    const pool = ttsSettings.showAllVoices ? allVoices : viVoices;
     const g = ttsSettings.gender;
-    const ofGender = viVoices.filter((v) => voiceGender(v) === g);
-    let voice = ofGender.find((v) => v.voiceURI === ttsSettings.voiceURI);
-    if (!voice) voice = ofGender.find(isNatural) || ofGender[0];
-    if (voice) return { voice, pitch: 1, simulated: false };
+    let voice = pool.find((v) => v.voiceURI === ttsSettings.voiceURI);
+    if (!voice) {
+      const ofGender = viVoices.filter((v) => voiceGender(v) === g);
+      voice = ofGender.find(isNatural) || ofGender[0];
+    }
+    const userPitch = Number(ttsSettings.pitch) || 1.0;
+    if (voice) return { voice, pitch: userPitch, simulated: false };
     // không có giọng đúng giới tính → giả lập bằng cao độ
-    const any = viVoices.find((v) => v.voiceURI === ttsSettings.voiceURI) || viVoices.find(isNatural) || viVoices[0] || null;
-    if (!any) return { voice: null, pitch: g === "male" ? 0.7 : 1, simulated: false };
+    const any = viVoices.find(isNatural) || viVoices[0] || null;
+    if (!any) return { voice: null, pitch: g === "male" ? 0.7 : userPitch, simulated: false };
     const anyG = voiceGender(any);
-    const pitch = g === anyG ? 1 : g === "male" ? 0.62 : 1.3;
+    const pitch = g === anyG ? userPitch : g === "male" ? 0.62 : 1.3;
     return { voice: any, pitch, simulated: true };
   }
 
   function renderVoicePanel() {
+    const eng = ttsSettings.engine || "browser";
+    voiceEngine.value = eng;
+    browserVoicePanel.classList.toggle("hidden", eng !== "browser");
+    openaiVoicePanel.classList.toggle("hidden", eng !== "openai");
+    elevenVoicePanel.classList.toggle("hidden", eng !== "elevenlabs");
+
+    openaiVoice.value = ttsSettings.openaiVoice || "nova";
+    if (openaiKey.value !== (ttsSettings.openaiKey || "")) openaiKey.value = ttsSettings.openaiKey || "";
+    if (elevenVoice.value !== (ttsSettings.elevenVoiceId || "")) elevenVoice.value = ttsSettings.elevenVoiceId || "";
+    if (elevenKey.value !== (ttsSettings.elevenKey || "")) elevenKey.value = ttsSettings.elevenKey || "";
+
     gFemale.classList.toggle("active", ttsSettings.gender === "female");
     gMale.classList.toggle("active", ttsSettings.gender === "male");
-    voiceBtnLabel.textContent = ttsSettings.gender === "male" ? "Nam" : "Nữ";
+    if (eng === "openai") {
+      const ov = ttsSettings.openaiVoice || "nova";
+      voiceBtnLabel.textContent = ov.charAt(0).toUpperCase() + ov.slice(1);
+    } else if (eng === "elevenlabs") {
+      voiceBtnLabel.textContent = "Eleven";
+    } else {
+      voiceBtnLabel.textContent = ttsSettings.gender === "male" ? "Nam" : "Nữ";
+    }
     speedLabel.textContent = `${ttsSettings.rate.toFixed(1)}×`;
+    voiceShowAll.checked = !!ttsSettings.showAllVoices;
+    voicePitch.value = String(ttsSettings.pitch || 1.0);
+    voicePitchVal.textContent = (Number(ttsSettings.pitch) || 1.0).toFixed(2).replace(/\.?0+$/, "");
 
+    const list = ttsSettings.showAllVoices ? allVoices : viVoices;
     voiceSelect.innerHTML = "";
     const picked = pickVoice();
-    if (viVoices.length === 0) {
+    if (list.length === 0) {
       const o = document.createElement("option");
       o.textContent = "Máy chưa có giọng tiếng Việt";
       voiceSelect.appendChild(o);
       voiceSelect.disabled = true;
     } else {
       voiceSelect.disabled = false;
-      for (const v of viVoices) {
+      for (const v of list) {
         const o = document.createElement("option");
         o.value = v.voiceURI;
-        o.textContent = `${voiceNiceName(v)} · ${voiceGender(v) === "male" ? "Nam" : "Nữ"}${isNatural(v) ? " ✨" : ""}`;
+        const isVi = /^vi/i.test(v.lang) || /vietnam|tiếng việt/i.test(v.name);
+        o.textContent = isVi
+          ? `${voiceNiceName(v)} · ${voiceGender(v) === "male" ? "Nam" : "Nữ"}${isNatural(v) ? " ✨" : ""}`
+          : `[${v.lang}] ${v.name.replace(/^Microsoft\s+/i, "")}${isNatural(v) ? " ✨" : ""}`;
         if (picked.voice && v.voiceURI === picked.voice.voiceURI) o.selected = true;
         voiceSelect.appendChild(o);
       }
     }
 
     let note = "";
-    if (!synth) note = "Trình duyệt này không hỗ trợ đọc thành tiếng.";
-    else if (viVoices.length === 0)
+    if (eng === "openai") {
+      note = "Dùng OpenAI TTS (cần mạng & API Key cá nhân, đọc tiếng Việt rất tự nhiên với giọng Nova / Shimmer / Onyx).";
+    } else if (eng === "elevenlabs") {
+      note = "Dùng ElevenLabs Multilingual v2 (cần mạng, Voice ID & API Key cá nhân).";
+    } else if (!synth) {
+      note = "Trình duyệt này không hỗ trợ đọc thành tiếng.";
+    } else if (viVoices.length === 0) {
       note = "Máy chưa cài giọng tiếng Việt. Trên Windows chị mở app bằng Microsoft Edge (có sẵn giọng Hoài My & Nam Minh); trên iPhone vào Cài đặt › Trợ năng › Nội dung được đọc › Giọng nói › Tiếng Việt.";
-    else if (picked.simulated)
-      note = `Máy này chưa có giọng ${ttsSettings.gender === "male" ? "nam" : "nữ"} tiếng Việt thật, bé đang giả giọng bằng cách đổi tông. Mở bằng Microsoft Edge để có giọng Nam Minh / Hoài My tự nhiên nhất nha.`;
-    else if (!isNatural(picked.voice))
-      note = "Mẹo: mở bằng Microsoft Edge sẽ có giọng ✨ tự nhiên hơn.";
+    } else if (picked.simulated) {
+      note = `Máy này chưa có giọng ${ttsSettings.gender === "male" ? "nam" : "nữ"} tiếng Việt thật, bé đang giả giọng bằng cách đổi tông.`;
+    } else {
+      note = `Đang có ${viVoices.length} giọng tiếng Việt (${allVoices.length} giọng tổng cộng). Chị có thể chỉnh Cao độ hoặc chọn OpenAI/ElevenLabs ở mục Nguồn giọng đọc để thêm nhiều giọng AI khác.`;
+    }
     voiceNote.textContent = note;
     voiceNote.classList.toggle("hidden", !note);
   }
@@ -752,7 +838,7 @@
   }
 
   function startReading(idx) {
-    if (!synth) {
+    if (ttsSettings.engine === "browser" && !synth) {
       showToast("Trình duyệt không hỗ trợ đọc thành tiếng");
       return;
     }
@@ -763,6 +849,7 @@
 
   // Gom nhiều câu thành một đoạn (~400 ký tự) để giọng đọc không ngắt hơi giữa các câu
   function chunkLimit(voice) {
+    if (ttsSettings.engine !== "browser") return 1200;
     // giọng Google trên Chrome hay tự tắt nếu đoạn quá dài
     return voice && /google/i.test(voice.name) ? 180 : 420;
   }
@@ -816,6 +903,86 @@
     }
   }
 
+  async function fetchExternalTtsBlob(text) {
+    ttsAbort = new AbortController();
+    const signal = ttsAbort.signal;
+    if (ttsSettings.engine === "openai") {
+      const key = (ttsSettings.openaiKey || "").trim();
+      if (!key) throw new Error("Chị chưa nhập OpenAI API Key trong mục Giọng đọc");
+      const res = await fetch("https://api.openai.com/v1/audio/speech", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model: "tts-1",
+          voice: ttsSettings.openaiVoice || "nova",
+          input: text,
+          speed: Math.min(4.0, Math.max(0.25, Number(ttsSettings.rate) || 1.0)),
+        }),
+        signal,
+      });
+      if (!res.ok) throw new Error(`Lỗi OpenAI TTS (${res.status})`);
+      return await res.blob();
+    }
+    const key = (ttsSettings.elevenKey || "").trim();
+    const vid = (ttsSettings.elevenVoiceId || "").trim();
+    if (!key || !vid) throw new Error("Chị chưa nhập ElevenLabs Voice ID và API Key");
+    const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(vid)}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "xi-api-key": key,
+      },
+      body: JSON.stringify({
+        text,
+        model_id: "eleven_multilingual_v2",
+      }),
+      signal,
+    });
+    if (!res.ok) throw new Error(`Lỗi ElevenLabs (${res.status})`);
+    return await res.blob();
+  }
+
+  async function speakExternalChunk(chunk, myGen) {
+    const alive = () => myGen === ttsGen && ttsState === "playing";
+    try {
+      setActive(chunk.parts[0]);
+      const blob = await fetchExternalTtsBlob(chunk.text);
+      ttsAbort = null;
+      if (!alive()) return;
+      const url = URL.createObjectURL(blob);
+      currentAudioUrl = url;
+      const audio = new Audio(url);
+      if (ttsSettings.engine === "elevenlabs") {
+        audio.playbackRate = Number(ttsSettings.rate) || 1.0;
+      }
+      currentAudio = audio;
+      audio.onended = () => {
+        stopExternalAudio();
+        if (!alive()) return;
+        const after = buildChunk(chunk.lastEnd + 1, chunkLimit(null));
+        if (after && after.text) speakFrom(after.parts[0].start, false);
+        else goNextPageAndRead();
+      };
+      audio.onerror = () => {
+        stopExternalAudio();
+        if (myGen !== ttsGen) return;
+        setTtsState("paused");
+        showToast("Không phát được âm thanh, chị bấm Tiếp tục thử lại nha");
+      };
+      await audio.play();
+    } catch (err) {
+      ttsAbort = null;
+      if (err && err.name === "AbortError") return;
+      if (myGen !== ttsGen) return;
+      console.warn("External TTS error", err);
+      setTtsState("paused");
+      showToast(err.message || "Lỗi đọc giọng AI");
+    }
+  }
+
   function speakFrom(idx, fresh = true) {
     if (ttsState !== "playing" || !pageData) return;
     const { voice } = pickVoice();
@@ -832,7 +999,14 @@
     textLayer.querySelectorAll(".resume").forEach((el) => el.classList.remove("resume"));
     setActive(chunk.parts[0]);
     const myGen = ++ttsGen;
-    if (fresh) synth.cancel();
+    if (fresh) {
+      if (synth) synth.cancel();
+      stopExternalAudio();
+    }
+    if (ttsSettings.engine !== "browser") {
+      speakExternalChunk(chunk, myGen);
+      return;
+    }
     speakChunk(chunk, myGen, fresh ? 60 : 0);
   }
 
@@ -889,6 +1063,7 @@
   function ttsPause() {
     ttsGen++;
     if (synth) synth.cancel();
+    stopExternalAudio();
     setTtsState("paused");
     savePos({ item: curItem });
   }
@@ -905,6 +1080,7 @@
   function ttsHardStop() {
     ttsGen++;
     if (synth) synth.cancel();
+    stopExternalAudio();
     if (ttsState !== "idle" && currentBook && hl) savePos({ item: curItem });
     setTtsState("idle");
     clearHighlight();
@@ -1083,6 +1259,11 @@
     voiceDrawer.classList.toggle("hidden");
   });
   closeVoiceBtn.addEventListener("click", closeDrawers);
+  voiceEngine.addEventListener("change", () => {
+    ttsSettings.engine = voiceEngine.value;
+    saveTts();
+    restartIfPlaying();
+  });
   [gFemale, gMale].forEach((b) =>
     b.addEventListener("click", () => {
       ttsSettings.gender = b.dataset.gender;
@@ -1092,18 +1273,68 @@
     })
   );
   voiceSelect.addEventListener("change", () => {
-    const v = viVoices.find((x) => x.voiceURI === voiceSelect.value);
+    const pool = ttsSettings.showAllVoices ? allVoices : viVoices;
+    const v = pool.find((x) => x.voiceURI === voiceSelect.value);
     if (!v) return;
     ttsSettings.voiceURI = v.voiceURI;
-    ttsSettings.gender = voiceGender(v);
+    if (/^vi/i.test(v.lang) || /vietnam|tiếng việt/i.test(v.name)) {
+      ttsSettings.gender = voiceGender(v);
+    }
     saveTts();
     restartIfPlaying();
   });
-  voiceTest.addEventListener("click", () => {
-    if (!synth) return;
+  voiceShowAll.addEventListener("change", () => {
+    ttsSettings.showAllVoices = voiceShowAll.checked;
+    saveTts();
+  });
+  voicePitch.addEventListener("input", () => {
+    ttsSettings.pitch = Number(voicePitch.value);
+    saveTts();
+  });
+  voicePitch.addEventListener("change", () => {
+    restartIfPlaying();
+  });
+  openaiVoice.addEventListener("change", () => {
+    ttsSettings.openaiVoice = openaiVoice.value;
+    saveTts();
+    restartIfPlaying();
+  });
+  openaiKey.addEventListener("input", () => {
+    ttsSettings.openaiKey = openaiKey.value;
+    lsSet(LS_TTS, ttsSettings);
+  });
+  elevenVoice.addEventListener("input", () => {
+    ttsSettings.elevenVoiceId = elevenVoice.value;
+    lsSet(LS_TTS, ttsSettings);
+  });
+  elevenKey.addEventListener("input", () => {
+    ttsSettings.elevenKey = elevenKey.value;
+    lsSet(LS_TTS, ttsSettings);
+  });
+  voiceTest.addEventListener("click", async () => {
     if (ttsState === "playing") ttsPause();
+    const sample = "Xin chào chị Thanh, bé đọc sách cho chị nghe nha.";
+    if (ttsSettings.engine !== "browser") {
+      stopExternalAudio();
+      if (synth) synth.cancel();
+      ttsGen++;
+      try {
+        const blob = await fetchExternalTtsBlob(sample);
+        const url = URL.createObjectURL(blob);
+        currentAudioUrl = url;
+        const audio = new Audio(url);
+        if (ttsSettings.engine === "elevenlabs") audio.playbackRate = Number(ttsSettings.rate) || 1.0;
+        currentAudio = audio;
+        audio.onended = () => stopExternalAudio();
+        await audio.play();
+      } catch (err) {
+        if (err && err.name !== "AbortError") showToast(err.message || "Không thể phát giọng thử");
+      }
+      return;
+    }
+    if (!synth) return;
     const { voice, pitch } = pickVoice();
-    const u = new SpeechSynthesisUtterance("Xin chào chị Thanh, bé đọc sách cho chị nghe nha.");
+    const u = new SpeechSynthesisUtterance(sample);
     u.lang = voice ? voice.lang : "vi-VN";
     if (voice) u.voice = voice;
     u.rate = ttsSettings.rate;

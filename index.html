@@ -155,16 +155,58 @@
         <h3>Giọng đọc</h3>
         <button id="close-voice-btn" class="round-btn small" type="button" aria-label="Đóng"><svg class="ico"><use href="#i-close"/></svg></button>
       </div>
-      <div class="gender-row">
-        <button id="g-female" class="gender-btn" type="button" data-gender="female">
-          <span class="g-face female" aria-hidden="true"></span><span>Giọng nữ</span>
-        </button>
-        <button id="g-male" class="gender-btn" type="button" data-gender="male">
-          <span class="g-face male" aria-hidden="true"></span><span>Giọng nam</span>
-        </button>
+      <label class="field-label" for="voice-engine">Nguồn giọng đọc</label>
+      <select id="voice-engine" class="voice-select">
+        <option value="browser">Trình duyệt / Edge (Miễn phí)</option>
+        <option value="openai">OpenAI TTS (Thêm giọng AI)</option>
+        <option value="elevenlabs">ElevenLabs (Giọng AI tùy chỉnh)</option>
+      </select>
+
+      <div id="browser-voice-panel">
+        <div class="gender-row">
+          <button id="g-female" class="gender-btn" type="button" data-gender="female">
+            <span class="g-face female" aria-hidden="true"></span><span>Giọng nữ</span>
+          </button>
+          <button id="g-male" class="gender-btn" type="button" data-gender="male">
+            <span class="g-face male" aria-hidden="true"></span><span>Giọng nam</span>
+          </button>
+        </div>
+        <label class="field-label" for="voice-select">Chọn giọng cụ thể</label>
+        <select id="voice-select" class="voice-select"></select>
+        <label class="voice-check">
+          <input id="voice-show-all" type="checkbox" />
+          <span>Hiện thêm giọng ngôn ngữ khác (Anh, Nhật, Trung…)</span>
+        </label>
+        <div class="voice-slider-row">
+          <label class="field-label" for="voice-pitch">Cao độ: <strong id="voice-pitch-val">1.0</strong></label>
+          <input id="voice-pitch" class="voice-range" type="range" min="0.6" max="1.5" step="0.05" value="1.0" />
+        </div>
       </div>
-      <label class="field-label" for="voice-select">Chọn giọng cụ thể</label>
-      <select id="voice-select" class="voice-select"></select>
+
+      <div id="openai-voice-panel" class="hidden">
+        <label class="field-label" for="openai-voice">Giọng OpenAI</label>
+        <select id="openai-voice" class="voice-select">
+          <option value="nova">Nova (Nữ · Tự nhiên)</option>
+          <option value="shimmer">Shimmer (Nữ · Nhẹ nhàng)</option>
+          <option value="coral">Coral (Nữ · Ấm áp)</option>
+          <option value="sage">Sage (Nữ · Điềm tĩnh)</option>
+          <option value="alloy">Alloy (Trung tính)</option>
+          <option value="echo">Echo (Nam · Trầm)</option>
+          <option value="onyx">Onyx (Nam · Dày)</option>
+          <option value="ash">Ash (Nam · Rõ ràng)</option>
+          <option value="fable">Fable (Kể chuyện)</option>
+        </select>
+        <label class="field-label" for="openai-key">OpenAI API Key (lưu trên máy)</label>
+        <input id="openai-key" class="voice-select" type="password" placeholder="sk-..." autocomplete="off" />
+      </div>
+
+      <div id="eleven-voice-panel" class="hidden">
+        <label class="field-label" for="eleven-voice">ElevenLabs Voice ID</label>
+        <input id="eleven-voice" class="voice-select" type="text" placeholder="VD: 21m00Tcm4TlvDq8ikWAM" autocomplete="off" />
+        <label class="field-label" for="eleven-key">ElevenLabs API Key (lưu trên máy)</label>
+        <input id="eleven-key" class="voice-select" type="password" placeholder="xi-..." autocomplete="off" />
+      </div>
+
       <p id="voice-note" class="voice-note"></p>
       <button id="voice-test" class="btn btn-soft full" type="button"><svg class="ico"><use href="#i-play"/></svg><span>Nghe thử</span></button>
     </aside>
